@@ -263,16 +263,54 @@ class VoteRewardServiceTest : FreeSpec({
         repository.granted shouldContainExactly listOf(event.id)
     }
 
-    "a committed standard component is not deposited again while premium retries" {
+    "a refused token deposit retries without paying the committed Vault reward again" {
         val scheduler = TestTaskScheduler()
         val player = player("Steve")
         val server = mockk<Server>()
         every { server.onlinePlayers } returns mutableListOf(player)
         val event = voteEvent()
-        val standard = requireNotNull(event.reward).component("standard")!!
-        val standardUseId = event.oneTimeUseIdentity(standard).useId
+        val reward = requireNotNull(event.reward)
+        val standard = event.oneTimeUseIdentity(requireNotNull(reward.component("standard")))
+        val premium = event.oneTimeUseIdentity(requireNotNull(reward.component("premium")))
         val repository = RecordingRepository(pending = listOf(event))
-        val ledger = RecordingLedger(alreadyConsumed = setOf(standardUseId))
+        val ledger = RecordingLedger()
+        val deposited = mutableListOf<VoteRewardComponent>()
+        var premiumAvailable = false
+        val service = service(server, scheduler, repository, ledger, VoteRewardDepositor { _, component ->
+            if (component.key == "premium" && !premiumAvailable) {
+                RewardDepositResult.REJECTED
+            } else {
+                deposited += component
+                RewardDepositResult.APPLIED
+            }
+        })
+
+        service.deliverPending(player)
+        scheduler.tick(16)
+
+        deposited shouldContainExactly listOf(reward.component("standard"))
+        ledger.committed.map { it.identity } shouldContainExactly listOf(standard)
+        ledger.released.map { it.identity } shouldContainExactly listOf(premium)
+        repository.granted shouldBe emptyList()
+        repository.recoveries shouldBe emptyList()
+
+        premiumAvailable = true
+        service.deliverPending(player)
+        scheduler.tick(16)
+
+        deposited shouldContainExactly reward.components
+        ledger.committed.map { it.identity } shouldContainExactly listOf(standard, premium)
+        repository.granted shouldContainExactly listOf(event.id)
+    }
+
+    "a lost acknowledgement after a deposit retains the claim for recovery" {
+        val scheduler = TestTaskScheduler()
+        val player = player("Steve")
+        val server = mockk<Server>()
+        every { server.onlinePlayers } returns mutableListOf(player)
+        val event = voteEvent()
+        val repository = RecordingRepository(pending = listOf(event))
+        val ledger = RecordingLedger(failCommit = true)
         val deposited = mutableListOf<String>()
         val service = service(server, scheduler, repository, ledger, VoteRewardDepositor { _, component ->
             deposited += component.key
@@ -280,11 +318,15 @@ class VoteRewardServiceTest : FreeSpec({
         })
 
         service.deliverPending(player)
-        repeat(16) { scheduler.tick() }
+        scheduler.tick(16)
 
-        deposited shouldContainExactly listOf("premium")
-        ledger.committed.size shouldBe 1
-        repository.granted shouldContainExactly listOf(event.id)
+        deposited shouldContainExactly listOf("standard")
+        val claim = ledger.claimed.single()
+        ledger.abandoned.single().identity shouldBe claim.identity
+        ledger.released shouldBe emptyList()
+        ledger.committed shouldBe emptyList()
+        repository.recoveries shouldContainExactly listOf(Triple(event.id, player.uniqueId, "commit_unknown"))
+        repository.granted shouldBe emptyList()
     }
 
     "granted reward keeps the monitoring brand color in the player message" {
@@ -549,14 +591,16 @@ private fun Component.descendantsAndSelf(): List<Component> =
     listOf(this) + children().flatMap(Component::descendantsAndSelf)
 
 private class RecordingLedger(
-    private val alreadyConsumed: Set<UUID> = emptySet(),
+    private val failCommit: Boolean = false,
 ) : OneTimeUseLedger {
     val claimed = mutableListOf<OneTimeUseClaimRequest>()
     val committed = mutableListOf<OneTimeUseClaim>()
+    val released = mutableListOf<OneTimeUseClaim>()
+    val abandoned = mutableListOf<OneTimeUseClaim>()
 
     override fun claim(request: OneTimeUseClaimRequest): CompletableFuture<OneTimeUseClaimResult> {
         claimed += request
-        val result = if (request.identity.useId in alreadyConsumed) {
+        val result = if (committed.any { it.identity == request.identity }) {
             OneTimeUseClaimResult.AlreadyConsumed
         } else {
             OneTimeUseClaimResult.Acquired(OneTimeUseClaim.acquired(request, newlyCreated = true))
@@ -565,15 +609,20 @@ private class RecordingLedger(
     }
 
     override fun commit(claim: OneTimeUseClaim): CompletableFuture<OneTimeUseCommitResult> {
+        if (failCommit) return CompletableFuture.failedFuture(IllegalStateException("commit acknowledgement lost"))
         committed += claim
         return CompletableFuture.completedFuture(OneTimeUseCommitResult.COMMITTED)
     }
 
-    override fun release(claim: OneTimeUseClaim): CompletableFuture<OneTimeUseReleaseResult> =
-        CompletableFuture.completedFuture(OneTimeUseReleaseResult.RELEASED)
+    override fun release(claim: OneTimeUseClaim): CompletableFuture<OneTimeUseReleaseResult> {
+        released += claim
+        return CompletableFuture.completedFuture(OneTimeUseReleaseResult.RELEASED)
+    }
 
-    override fun abandon(claim: OneTimeUseClaim): CompletableFuture<OneTimeUseAbandonResult> =
-        CompletableFuture.completedFuture(OneTimeUseAbandonResult.RETAINED_FOR_RECOVERY)
+    override fun abandon(claim: OneTimeUseClaim): CompletableFuture<OneTimeUseAbandonResult> {
+        abandoned += claim
+        return CompletableFuture.completedFuture(OneTimeUseAbandonResult.RETAINED_FOR_RECOVERY)
+    }
 }
 
 private class DelayedFirstClaimLedger : OneTimeUseLedger {

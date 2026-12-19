@@ -34,9 +34,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+      - uses: alexey-va/arc-core/.github/actions/paper-tests@2613a0d44e2c3da0edb728d68b7e5e3794a5cf1f
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - uses: alexey-va/arc-core/.github/actions/verify-consumer@cd6968209a40ad80841b14cf434a234edc08922d
-      - run: ./gradlew --no-daemon test shadowJar --build-cache
+      - run: ./gradlew --init-script "$PAPER_TEST_INIT" --no-daemon test shadowJar --build-cache
+      - name: Preserve unit test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ArcVotes-unit-reports-${{ github.sha }}
+          retention-days: 7
+          path: build/test-results/test/
       - name: Retain production plugin JAR
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -57,13 +65,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+      - uses: alexey-va/arc-core/.github/actions/paper-tests@2613a0d44e2c3da0edb728d68b7e5e3794a5cf1f
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Verify Docker daemon
         run: docker info
-      - run: ./gradlew --no-daemon integrationTest
+      - run: ./gradlew --init-script "$PAPER_TEST_INIT" --no-daemon integrationTest
+      - name: Preserve storage integration reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ArcVotes-integration-reports-${{ github.sha }}
+          retention-days: 7
+          path: build/test-results/integrationTest/
 
   e2e:
-    name: Real Paper E2E (Plugwright)
+    name: Paper 26.3 E2E (Plugwright)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -92,23 +108,16 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with: { distribution: temurin, java-version: "25" }
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: alexey-va/ARC
-          ref: 2e76378c7b329fc654cba108bb02cd5bafdb2f22
-          path: e2e-arc
-      - name: Build ARC provider dependency
-        run: ./gradlew --no-daemon shadowJar
-        working-directory: e2e-arc
+      - uses: alexey-va/arc-core/.github/actions/paper-e2e@2613a0d44e2c3da0edb728d68b7e5e3794a5cf1f
       - name: Run ArcVotes on real Paper
+        env:
+          E2E_REDIS_CONTAINER: ${{ job.services.redis.id }}
         run: |
           set -o pipefail
           ARC_VOTES_MONITORING_MINECRAFT_SECRET="$(openssl rand -hex 32)"
           export ARC_VOTES_MONITORING_MINECRAFT_SECRET
           mkdir -p build
-          mapfile -t arc_jars < <(find e2e-arc/build/libs -maxdepth 1 -type f -name 'ARC-*.jar' ! -name '*-plain.jar' -print | sort)
-          test "${#arc_jars[@]}" -eq 1
-          ./gradlew --no-daemon plugwrightTest "-Pe2eArcJar=${arc_jars[0]}" 2>&1 | tee build/plugwright-e2e.log
+          bash "$PAPER_E2E_RUN" build/plugwright plugwrightTest
           git diff --exit-code -- src/test/e2e/package-lock.json
       - name: Upload Paper E2E logs
         if: always()

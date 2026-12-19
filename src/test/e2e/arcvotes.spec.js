@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { test, expect } from '@drownek/plugwright';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { test, expect, waitForAssertion, waitForStable } from '@drownek/plugwright';
 
 const CALLBACK_SECRET = process.env.ARC_VOTES_MONITORING_MINECRAFT_SECRET;
+const run = promisify(execFile);
 
 async function postVote(playerOrName, timestamp) {
   assert.ok(CALLBACK_SECRET, 'callback secret must be supplied by the E2E environment');
@@ -17,19 +20,33 @@ async function postVote(playerOrName, timestamp) {
   assert.equal(response.status, 200, await response.text());
 }
 
-async function balance(player, currency) {
-  player.clearMessages();
-  const since = player.getMessageBufferIndex();
-  player.chat(`/balance ${player.username}${currency ? ` ${currency}` : ''}`);
-  await expect(player).toHaveReceivedMessage(/\d+(?:[.,]\d+)?/, {
-    since,
-    timeout: 10000,
-  });
-  const text = player.messageBuffer.slice(since).join('\n');
-  const match = text.match(/\bhas\s+(-?\d+(?:[.,]\d+)?)([kKmMbB])?/i);
-  assert.ok(match, `Balance response did not contain a number: ${text}`);
-  const multiplier = { k: 1e3, m: 1e6, b: 1e9 }[match[2]?.toLowerCase()] ?? 1;
-  return Number(match[1].replace(',', '.')) * multiplier;
+async function balance(player, currency = 'vault', signal) {
+  const uuid = player.bot._client.uuid;
+  assert.ok(uuid && process.env.E2E_REDIS_CONTAINER, 'Expected a player UUID and the disposable Redis container');
+  const { stdout } = await run('docker', [
+    'exec', process.env.E2E_REDIS_CONTAINER, 'redis-cli', '--raw', '-e',
+    'ZSCORE', `arcvotes-e2e-rediseco:balances_${currency}`, uuid,
+  ], { signal, timeout: 5000 });
+  const amount = Number(stdout.trim()); // A missing account has the fixture's starting balance of zero.
+  assert.ok(Number.isFinite(amount), `Invalid persisted ${currency} balance: ${stdout}`);
+  return amount;
+}
+
+function rewardBalances(player, signal) {
+  return Promise.all([balance(player, 'vault', signal), balance(player, 'tokens', signal)]);
+}
+
+async function assertReward(player, signal) {
+  await waitForAssertion(async () => {
+    assert.deepEqual(await rewardBalances(player, signal), [1000, 3], 'Expected 1000 Vault coins and 3 tokens');
+  }, { signal });
+}
+
+async function assertStableReward(player, signal) {
+  await waitForStable(async () => {
+    const [coins, tokens] = await rewardBalances(player, signal);
+    return coins === 1000 && tokens === 3;
+  }, { signal, duration: 3000, interval: 250, message: 'A callback retry changed the persisted reward' });
 }
 
 test('/vote chat renders the configured voting sites', async ({ player }) => {
@@ -57,44 +74,33 @@ test('/vote gui opens the real menu and /vote status reports provider readiness'
   await expect(player).toHaveReceivedMessage(/Rewards:.*(working|работает)/i);
 });
 
-test('signed callback delivers real vault and token rewards exactly once', async ({ player }) => {
+test('signed callback delivers real vault and token rewards exactly once', async ({ player, signal }) => {
   const timestamp = new Date().toISOString();
-  await player.makeOp();
-  assert.equal(await balance(player), 0);
-  assert.equal(await balance(player, 'tokens'), 0);
+  assert.equal(await balance(player, 'vault', signal), 0);
+  assert.equal(await balance(player, 'tokens', signal), 0);
 
   await postVote(player, timestamp);
   await expect(player).toHaveReceivedMessage(/MonitoringMinecraft vote was recorded/i, { timeout: 15000 });
   await expect(player).toHaveReceivedMessage(/\+1000/);
   await expect(player).toHaveReceivedMessage(/\+3/);
-  assert.equal(await balance(player), 1000);
-  assert.equal(await balance(player, 'tokens'), 3);
-
+  await assertReward(player, signal);
   await postVote(player, timestamp);
-  await new Promise((resolve) => setTimeout(resolve, 3000));
-  assert.equal(await balance(player), 1000, 'duplicate callback minted additional vault');
-  assert.equal(await balance(player, 'tokens'), 3, 'duplicate callback minted additional tokens');
+  await assertStableReward(player, signal);
 });
 
-test('offline signed callback is delivered on first login and survives reconnect', async ({ createPlayer }) => {
+test('offline signed callback is delivered on first login and survives reconnect', async ({ createPlayer, signal }) => {
   const username = 'OfflineVoteE2E';
   const timestamp = new Date().toISOString();
   await postVote(username, timestamp);
 
   const player = await createPlayer({ username });
-  await player.makeOp();
   await expect(player).toHaveReceivedMessage(/MonitoringMinecraft vote was recorded/i, { timeout: 15000 });
   await expect(player).toHaveReceivedMessage(/\+1000/);
   await expect(player).toHaveReceivedMessage(/\+3/);
-  assert.equal(await balance(player), 1000);
-  assert.equal(await balance(player, 'tokens'), 3);
+  await assertReward(player, signal);
 
   await player.rejoin();
-  assert.equal(await balance(player), 1000, 'reconnect replayed offline vault reward');
-  assert.equal(await balance(player, 'tokens'), 3, 'reconnect replayed offline token reward');
-
+  await assertReward(player, signal);
   await postVote(player, timestamp);
-  await new Promise((resolve) => setTimeout(resolve, 3000));
-  assert.equal(await balance(player), 1000, 'duplicate offline callback minted additional vault');
-  assert.equal(await balance(player, 'tokens'), 3, 'duplicate offline callback minted additional tokens');
+  await assertStableReward(player, signal);
 });

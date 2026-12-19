@@ -9,8 +9,6 @@ group = "ru.ruscrafting"
 version = "0.4.21"
 description = "Authenticated vote callbacks and idempotent rewards for RusCrafting"
 
-val e2eArcJar = providers.gradleProperty("e2eArcJar").map { file(it) }
-
 val integrationTestSourceSet = sourceSets.create("integrationTest") {
     kotlin.srcDir("src/integrationTest/kotlin")
     compileClasspath += sourceSets.main.get().output + sourceSets.test.get().output
@@ -18,7 +16,7 @@ val integrationTestSourceSet = sourceSets.create("integrationTest") {
 }
 
 plugwright {
-    minecraftVersion.set("1.21.11")
+    minecraftVersion.set("26.3")
     runDir.set(layout.buildDirectory.dir("plugwright"))
     testsDir.set(layout.projectDirectory.dir("src/test/e2e"))
     downloadNode.set(true)
@@ -26,20 +24,29 @@ plugwright {
     acceptEula.set(true)
     jvmArgs.set(listOf("-Xms512M", "-Xmx2G", "-XX:ActiveProcessorCount=2"))
     downloadPlugins {
-        url("https://github.com/retrooper/packetevents/releases/download/v2.12.1/packetevents-spigot-2.12.1.jar")
         url("https://cdn.modrinth.com/data/Vebnzrzj/versions/OrIs0S6b/LuckPerms-Bukkit-5.5.17.jar")
         url("https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar")
         url("https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/thirdparty/rediseconomy/4.5.12/rediseconomy-4.5.12.jar")
     }
     writeFiles {
+        file("plugins/ViaVersion.jar", rootProject.file("build/paper-e2e/ViaVersion.jar"))
+        file("plugins/ViaBackwards.jar", rootProject.file("build/paper-e2e/ViaBackwards.jar"))
+        file("plugins/PacketEvents.jar", rootProject.file("build/paper-e2e/PacketEvents.jar"))
         file("server.properties", projectDir.resolve("src/test/e2e/fixtures/server.properties"))
-        e2eArcJar.orNull?.let { file("plugins/ARC.jar", it) }
+        file("plugins/ARC.jar", rootProject.file("build/paper-e2e/ARC.jar"))
+        file("plugins/ArcCore.jar", rootProject.file("build/paper-e2e/ArcCore.jar"))
+        file("plugins/ArcCore/modules/redis.yml", projectDir.resolve("src/test/e2e/fixtures/arc-redis.yml"))
         file("plugins/ARC/modules/runtime.yml", projectDir.resolve("src/test/e2e/fixtures/arc-runtime.yml"))
         file("plugins/ARC/modules/ops-http.yml", projectDir.resolve("src/test/e2e/fixtures/arc-ops-http.yml"))
         file("plugins/ARC/modules/redis.yml", projectDir.resolve("src/test/e2e/fixtures/arc-redis.yml"))
         file("plugins/RedisEconomy/config.yml", projectDir.resolve("src/test/e2e/fixtures/rediseconomy.yml"))
         file("plugins/ArcVotes/config.yml", projectDir.resolve("src/test/e2e/fixtures/config.yml").readText())
     }
+}
+
+tasks.named<me.drownek.plugwright.PlugwrightTestTask>("plugwrightTest") {
+    serverJarPath.set(rootProject.file("build/paper-e2e/paper.jar").absolutePath)
+    minecraftVersion.set("26.1") // ViaBackwards translates the pinned Mineflayer protocol.
 }
 
 repositories {
