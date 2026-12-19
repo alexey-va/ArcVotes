@@ -217,12 +217,14 @@ open class ArcVotesPlugin : JavaPlugin() {
             menuService,
             { menuConfiguration },
         )
-        val voteCommand = VoteCommand(live::current, runtime.tasks, logger, repository, voteMenu)
+        val adminCommand = ArcVotesAdminCommand(live::current, activeReloadController) {
+            activeReloadController.debugSnapshot(pluginMeta.version)
+        }
+        val voteCommand = VoteCommand(live::current, runtime.tasks, logger, adminCommand, repository, voteMenu)
         requireNotNull(getCommand("vote")).apply {
             setExecutor(voteCommand)
             tabCompleter = voteCommand
         }
-        val adminCommand = ArcVotesAdminCommand(live::current, activeReloadController)
         requireNotNull(getCommand("arcvotes")).apply {
             setExecutor(adminCommand)
             tabCompleter = adminCommand

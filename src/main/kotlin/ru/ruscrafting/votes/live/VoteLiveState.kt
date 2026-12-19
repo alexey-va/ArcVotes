@@ -16,7 +16,9 @@ data class VoteLiveConfiguration(
     val rewardDepositor: VoteRewardDepositor?,
     val vaultReady: Boolean,
     val redisEconomyReady: Boolean,
-)
+) {
+    val rewardsReady: Boolean get() = rewardDepositor != null && vaultReady && redisEconomyReady
+}
 
 /** Publishes a validated generation in one write; readers never observe mixed settings. */
 class VoteLiveState(initial: VoteLiveConfiguration) {

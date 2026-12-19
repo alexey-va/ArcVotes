@@ -13,8 +13,8 @@ commands:
     usage: /vote [chat|gui|status|check <player>|history <player> [page]]
     permission: arcvotes.use
   arcvotes:
-    description: Reload ArcVotes configuration
-    usage: /arcvotes reload
+    description: Inspect and reload ArcVotes
+    usage: /arcvotes [admin|reload]
 permissions:
   arcvotes.use:
     default: true

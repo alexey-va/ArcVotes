@@ -64,6 +64,9 @@ class VoteRewardService(
     private val scope = OneTimeUseScope.parse(live().settings.serverId)
     private val debug = StructuredDebugLine("ARCVOTES_REWARD")
 
+    internal val delivering: Int get() = activePlayers.size
+    internal val polling: Boolean get() = pollInFlight.get()
+
     fun start() {
         check(started.compareAndSet(false, true)) { "Vote reward service is already started" }
         schedulePolling()

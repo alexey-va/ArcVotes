@@ -25,6 +25,7 @@ import ru.ruscrafting.votes.domain.VoteRewardBundle
 import ru.ruscrafting.votes.domain.VoteRewardComponent
 import ru.ruscrafting.votes.live.VoteLiveConfiguration
 import ru.ruscrafting.votes.live.VoteLiveState
+import ru.ruscrafting.votes.reload.ArcVotesReloader
 import ru.ruscrafting.votes.storage.VoteHistoryPage
 import ru.ruscrafting.votes.storage.VoteHistoryLookup
 import ru.ruscrafting.votes.storage.VoteHistoryPageLookup
@@ -54,7 +55,7 @@ class VoteCommandTest : StringSpec({
 
         val ingress = mockk<VoteIngressService>(relaxed = true)
         val live = VoteLiveState(VoteLiveConfiguration(settings, locale, null, ingress, null, false, false))
-        val vote = VoteCommand(live::current, tasks, Logger.getAnonymousLogger())
+        val vote = VoteCommand(live::current, tasks, Logger.getAnonymousLogger(), live.adminCommand())
         vote.onCommand(sender, command, "vote", emptyArray()) shouldBe true
 
         messages shouldHaveSize 6
@@ -123,7 +124,7 @@ class VoteCommandTest : StringSpec({
             Clock.fixed(Instant.parse("2026-08-31T12:00:00Z"), ZoneOffset.UTC),
         )
         val live = VoteLiveState(VoteLiveConfiguration(settings, locale, dailyStatus, null, null, false, false))
-        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger())
+        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger(), live.adminCommand())
 
         vote.onCommand(player, command, "vote", emptyArray()) shouldBe true
         messages shouldHaveSize 0
@@ -153,6 +154,7 @@ class VoteCommandTest : StringSpec({
             live::current,
             LifecycleTaskScope(TestTaskScheduler()),
             Logger.getAnonymousLogger(),
+            live.adminCommand(),
             menu = VoteMenuOpener { menuOpens++ },
         )
 
@@ -195,7 +197,7 @@ class VoteCommandTest : StringSpec({
         val dailyStatus = VoteDailyStatusService(VoteHistoryLookup { _, _, _ -> status })
         val live = VoteLiveState(VoteLiveConfiguration(settings, locale, dailyStatus, null, null, false, false))
         val scheduler = TestTaskScheduler()
-        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger())
+        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger(), live.adminCommand())
 
         vote.onCommand(player, command, "vote", emptyArray()) shouldBe true
         live.publish(
@@ -248,7 +250,7 @@ class VoteCommandTest : StringSpec({
         )
         val scheduler = TestTaskScheduler()
         val live = VoteLiveState(VoteLiveConfiguration(settings, locale, dailyStatus, null, null, false, false))
-        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger())
+        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger(), live.adminCommand())
 
         repeat(2) {
             vote.onCommand(sender, command, "vote", arrayOf("check", "Alex")) shouldBe true
@@ -312,7 +314,7 @@ class VoteCommandTest : StringSpec({
         }
         val scheduler = TestTaskScheduler()
         val live = VoteLiveState(VoteLiveConfiguration(settings, locale, null, null, null, false, false))
-        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger(), history)
+        val vote = VoteCommand(live::current, LifecycleTaskScope(scheduler), Logger.getAnonymousLogger(), live.adminCommand(), history)
 
         vote.onCommand(sender, command, "vote", arrayOf("history", "Alex", "2")) shouldBe true
         scheduler.executeImmediate()
@@ -334,3 +336,7 @@ class VoteCommandTest : StringSpec({
 
 private fun Component.descendantsAndSelf(): List<Component> =
     listOf(this) + children().flatMap(Component::descendantsAndSelf)
+
+
+private fun VoteLiveState.adminCommand() =
+    ArcVotesAdminCommand(this::current, ArcVotesReloader { error("unexpected reload") }) { error("unexpected debug") }

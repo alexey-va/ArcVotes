@@ -84,11 +84,16 @@ class ArcVotesReloadControllerTest : StringSpec({
             try {
                 val pending = fixture.controller.reload()
                 pending.isDone shouldBe false
+                val snapshot = fixture.controller.debugSnapshot("test")
+                listOf("version=test", "ready=true", "reloading=true", "http_queued=unavailable",
+                    "accepted=0", "duplicates=0", "polling=unavailable").forEach { snapshot.contains(it) shouldBe true }
+                fixture.controller.debugSnapshot("test") shouldBe snapshot
                 fixture.controller.reload().join() shouldBe ArcVotesReloadResult.Busy
                 fixture.scheduler.tick(5)
                 live.current() shouldBe before
                 release.countDown()
                 fixture.await(pending) shouldBe ArcVotesReloadResult.Applied
+                fixture.controller.debugSnapshot("test").contains("reloading=false") shouldBe true
             } finally { release.countDown() }
         }
     }

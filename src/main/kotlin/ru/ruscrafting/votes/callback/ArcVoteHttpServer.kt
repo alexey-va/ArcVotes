@@ -57,6 +57,8 @@ class ArcVoteHttpServer internal constructor(
         createContext("/", ::handle)
     } } catch (failure: Throwable) { executor.shutdownNow(); throw failure }
 
+    internal val queuedRequests: Int get() = executor.queue.size
+
     fun start() {
         server.start()
     }

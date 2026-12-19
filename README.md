@@ -4,6 +4,8 @@ Small Paper plugin for RusCrafting vote links, authenticated monitoring callback
 
 `/vote` keeps the compact clickable chat list as the default. `/vote chat` opens the same list explicitly, while `/vote gui` opens a three-row chest menu. Each public monitoring card shows whether the latest vote is still active, the player's all-time vote count on that site, and up to five newest vote timestamps; clicking a card sends its safe clickable URL to chat. GameMonitoring remains accepted and queryable through the callback, history, and administrator check paths, but is intentionally hidden from both public surfaces. [MinecraftRating](https://minecraftrating.ru/faq.html) and [MonitoringMinecraft](https://monitoringminecraft.com/promote/) document rolling 24-hour windows, while [GameMonitoring](https://gamemonitoring.ru/minecraft/servers/14210383/vote) documents 12 hours. [HotMC](https://hotmc.ru/vote-242482) says one vote per day; observed availability establishes its day boundary at 00:00 UTC (03:00 Europe/Moscow).
 
+`/vote admin` and `/arcvotes admin` show the current voting mode and permitted actions to online players with `arcvotes.admin.status` and the local console. Only that console can request `/vote debug` or `/arcvotes debug` for in-memory listener, polling and delivery counters. The vote routes also accept `/votes` and `/golos`.
+
 Administrators can use `/vote check <player>` for the same cached provider-specific view and `/vote history <player> [page]` for a newest-first MySQL history with reward state. `/vote status` reports only observable service health without exposing callback topology. History page size and the maximum accepted page number are live settings under `status`.
 
 Supported callback routes:

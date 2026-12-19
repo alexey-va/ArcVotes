@@ -2,6 +2,7 @@ package ru.ruscrafting.votes.reload
 
 import ru.arc.core.BoundedAsyncExecutor
 import ru.arc.core.BudgetedTaskQueue
+import ru.arc.observability.StructuredDebugLine
 import ru.ruscrafting.votes.callback.ArcVoteHttpServer
 import ru.ruscrafting.votes.callback.ArcVoteHttpState
 import ru.ruscrafting.votes.callback.VoteIngressCounters
@@ -129,6 +130,28 @@ class ArcVotesReloadController(
     }
 
     fun isHttpReady(): Boolean = !closed.get() && httpServer != null
+
+    internal fun debugSnapshot(version: String): String {
+        val current = live.current()
+        val settings = current.settings
+        val http = httpServer
+        val counts = ingressCounters.snapshot()
+        val ready = !closed.get() && (settings.sql == null || repository != null) &&
+            (!settings.http.enabled || http != null && current.ingress != null) &&
+            (!settings.reward.enabled || current.rewardsReady && rewardService != null)
+        return StructuredDebugLine("ARCVOTES_DEBUG").line(
+            "version" to version, "ready" to ready, "reloading" to reloadInProgress.get(),
+            "sql_configured" to (settings.sql != null), "repository" to (repository != null),
+            "http_enabled" to settings.http.enabled, "http_ready" to isHttpReady(),
+            "http_queued" to (http?.queuedRequests ?: "unavailable"), "http_capacity" to settings.http.queueCapacity,
+            "sources" to settings.enabledSources.size, "accepted" to counts.accepted, "duplicates" to counts.duplicates,
+            "rejected" to counts.rejected, "upstream_failures" to counts.upstreamFailures,
+            "rewards_enabled" to settings.reward.enabled, "vault_requirement_met" to current.vaultReady,
+            "redis_economy_requirement_met" to current.redisEconomyReady,
+            "deliveries" to (rewardService?.delivering ?: "unavailable"),
+            "polling" to (rewardService?.polling ?: "unavailable"), "poll_interval_s" to settings.reward.pollIntervalSeconds,
+        )
+    }
 
     /** Native shutdown seals publication immediately and never waits for socket or executor shutdown. */
     override fun close() { closed.set(true) }

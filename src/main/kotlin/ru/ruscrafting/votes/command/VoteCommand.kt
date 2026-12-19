@@ -12,6 +12,8 @@ import org.bukkit.entity.Player
 import ru.arc.core.LifecycleTaskScope
 import ru.arc.core.whenCompleteSync
 import ru.arc.network.NetworkPlayerName
+import ru.ruscrafting.votes.command.ArcVotesAdminCommand.Companion.INSPECT_PERMISSION
+import ru.ruscrafting.votes.command.ArcVotesAdminCommand.Companion.STATUS_PERMISSION
 import ru.ruscrafting.votes.config.MonitoringSource
 import ru.ruscrafting.votes.domain.RewardState
 import ru.ruscrafting.votes.domain.VoteEvent
@@ -30,11 +32,15 @@ class VoteCommand(
     private val live: () -> VoteLiveConfiguration,
     private val tasks: LifecycleTaskScope,
     private val logger: Logger,
+    private val admin: ArcVotesAdminCommand,
     private val history: VoteHistoryPageLookup? = null,
     private val menu: VoteMenuOpener? = null,
 ) : CommandExecutor, TabCompleter {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         when {
+            args.firstOrNull().equals("debug", true) || args.firstOrNull().equals("admin", true) ->
+                return admin.onCommand(sender, command, label, args)
+            args.firstOrNull().equals("help", true) && args.getOrNull(1).equals("debug", true) -> return true
             args.isEmpty() -> showVoteList(sender)
             args.size == 1 && args[0].equals("chat", ignoreCase = true) -> showVoteList(sender)
             args.size == 1 && args[0].equals("gui", ignoreCase = true) && sender is Player && menu != null -> menu.open(sender)
@@ -56,6 +62,7 @@ class VoteCommand(
     ): List<String> = when {
         args.size == 1 -> buildList {
             add("chat")
+            addAll(admin.overviewCommands(sender))
             if (sender is Player && menu != null) add("gui")
             if (sender.hasPermission(STATUS_PERMISSION)) add("status")
             if (sender.hasPermission(INSPECT_PERMISSION)) addAll(listOf("check", "history"))
@@ -311,6 +318,7 @@ class VoteCommand(
         val runtime = live()
         if (sender.hasPermission(STATUS_PERMISSION) || sender.hasPermission(INSPECT_PERMISSION)) {
             runtime.locale.renderLines("commands.admin-help", sender).forEach(sender::sendMessage)
+            if (admin.canView(sender)) sender.sendMessage(runtime.locale.render("commands.admin-hint", sender))
         } else {
             sender.sendMessage(runtime.locale.render("commands.help", sender))
         }
@@ -424,8 +432,6 @@ class VoteCommand(
     private fun CommandSender.isActive(): Boolean = this !is Player || isOnline
 
     private companion object {
-        const val STATUS_PERMISSION = "arcvotes.admin.status"
-        const val INSPECT_PERMISSION = "arcvotes.admin.inspect"
         val HISTORY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM HH:mm")
     }
 }
