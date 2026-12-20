@@ -34,7 +34,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: alexey-va/arc-core/.github/actions/paper-tests@2c31fde13cefe2392953f7af7ea7bca666bb2e87
+      - uses: alexey-va/arc-core/.github/actions/paper-tests@5b2a715242fe3b655801c15826200b0ab3a1b222
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - uses: alexey-va/arc-core/.github/actions/verify-consumer@cd6968209a40ad80841b14cf434a234edc08922d
       - run: ./gradlew --init-script "$PAPER_TEST_INIT" --no-daemon test shadowJar --build-cache
@@ -43,6 +43,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ArcVotes-unit-reports-${{ github.sha }}
+          if-no-files-found: error
           retention-days: 7
           path: build/test-results/test/
       - name: Retain production plugin JAR
@@ -65,7 +66,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: alexey-va/arc-core/.github/actions/paper-tests@2c31fde13cefe2392953f7af7ea7bca666bb2e87
+      - uses: alexey-va/arc-core/.github/actions/paper-tests@5b2a715242fe3b655801c15826200b0ab3a1b222
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Verify Docker daemon
         run: docker info
@@ -75,6 +76,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ArcVotes-integration-reports-${{ github.sha }}
+          if-no-files-found: error
           retention-days: 7
           path: build/test-results/integrationTest/
 
