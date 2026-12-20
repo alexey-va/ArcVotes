@@ -15,6 +15,8 @@ val integrationTestSourceSet = sourceSets.create("integrationTest") {
     runtimeClasspath += sourceSets.main.get().output + sourceSets.test.get().output
 }
 
+val e2eRedisEconomyJar = providers.gradleProperty("e2eRedisEconomyJar").map { file(it) }
+
 plugwright {
     minecraftVersion.set("26.3")
     runDir.set(layout.buildDirectory.dir("plugwright"))
@@ -26,9 +28,12 @@ plugwright {
     downloadPlugins {
         url("https://cdn.modrinth.com/data/Vebnzrzj/versions/OrIs0S6b/LuckPerms-Bukkit-5.5.17.jar")
         url("https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar")
-        url("https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/thirdparty/rediseconomy/4.5.12/rediseconomy-4.5.12.jar")
+        if (!e2eRedisEconomyJar.isPresent) {
+            url("https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/thirdparty/rediseconomy/4.5.12/rediseconomy-4.5.12.jar")
+        }
     }
     writeFiles {
+        e2eRedisEconomyJar.orNull?.let { file("plugins/rediseconomy-4.5.12.jar", it) }
         file("plugins/PacketEvents.jar", rootProject.file("build/paper-e2e/PacketEvents.jar"))
         file("server.properties", projectDir.resolve("src/test/e2e/fixtures/server.properties"))
         file("plugins/ARC.jar", rootProject.file("build/paper-e2e/ARC.jar"))
