@@ -20,7 +20,7 @@ val e2eRedisEconomyJar = providers.gradleProperty("e2eRedisEconomyJar").map { fi
 plugwright {
     minecraftVersion.set("26.3")
     runDir.set(layout.buildDirectory.dir("plugwright"))
-    testsDir.set(layout.projectDirectory.dir("src/test/e2e"))
+    testsDir.set(layout.buildDirectory.dir("paper-client/e2e"))
     downloadNode.set(true)
     nodeVersion.set("22.14.0")
     acceptEula.set(true)

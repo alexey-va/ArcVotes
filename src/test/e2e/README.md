@@ -1,6 +1,6 @@
 # Real Paper voting menu tests
 
-CI runs `./gradlew plugwrightTest` with Java 25 after the shared Paper E2E
+CI runs `bash ../arc-core/.github/actions/paper-e2e/run.sh build/plugwright --shared-client plugwrightTest` with Java 25 after the shared Paper E2E
 action verifies and stages Paper 26.3 and the ARC providers
 in `build/paper-e2e/`. Plugwright 2.0.4 and Node 22.14.0 drive a native 26.3 client (protocol 777). Paper uses disposable data in `build/plugwright` on 127.0.0.1:25565.
 
