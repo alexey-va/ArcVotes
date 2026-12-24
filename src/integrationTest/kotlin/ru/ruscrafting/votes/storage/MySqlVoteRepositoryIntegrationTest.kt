@@ -11,6 +11,7 @@ import ru.arc.onetime.OneTimeUseClaimRequest
 import ru.arc.onetime.OneTimeUseClaimResult
 import ru.arc.onetime.OneTimeUseFingerprint
 import ru.arc.onetime.OneTimeUseIdentity
+import ru.arc.sql.MySqlMigrator
 import ru.arc.sql.SqlConnectionConfig
 import ru.arc.sql.SqlRuntime
 import ru.arc.sql.SqlSslMode
@@ -35,6 +36,10 @@ class MySqlVoteRepositoryIntegrationTest : FreeSpec({
     var mysql: MySqlTestService? = null
     var runtime: SqlRuntime? = null
     lateinit var repository: MySqlVoteRepository
+    val retained = OneTimeUseIdentity(UUID.randomUUID(), OneTimeUseFingerprint.sha256Fields("retained"))
+    val committed = OneTimeUseIdentity(UUID.randomUUID(), OneTimeUseFingerprint.sha256Fields("committed"))
+    val foreign = OneTimeUseIdentity(UUID.randomUUID(), OneTimeUseFingerprint.sha256Fields("foreign"))
+    val claimantId = UUID.randomUUID()
 
     beforeSpec {
         val mysqlService = MySqlTestService.start(MySqlTestSettings(database = "arc_votes_test"))
@@ -53,8 +58,19 @@ class MySqlVoteRepositoryIntegrationTest : FreeSpec({
             "arc-votes-test",
         )
         runtime = sqlRuntime
+        val migrator = MySqlMigrator(sqlRuntime.dataSource, "arc_votes")
+        val previous = VoteMigrations.ALL.filter { it.version <= 4 }
+        migrator.migrate(previous).appliedVersions shouldBe listOf(1, 2, 3, 4)
+        sqlRuntime.executor.transaction { connection ->
+            connection.insertOneTimeUse("vote_reward", retained, claimantId, "spawn", "CLAIMED")
+            connection.insertOneTimeUse("vote_reward", committed, claimantId, "survival", "COMMITTED")
+            connection.insertOneTimeUse("another_purpose", foreign, claimantId, "parkour", "CLAIMED")
+        }.join()
         repository = MySqlVoteRepository(sqlRuntime)
         repository.initialize().join()
+        // ProxyARC still checks the shared history using its v4 plan.
+        migrator.migrate(previous).existingVersions shouldBe listOf(1, 2, 3, 4, 5)
+        migrator.migrate(VoteMigrations.ALL).appliedVersions.shouldBeEmpty()
     }
 
     afterSpec {
@@ -107,22 +123,8 @@ class MySqlVoteRepositoryIntegrationTest : FreeSpec({
         repository.findPending(NetworkPlayerName.of("Steve")).join().shouldBeEmpty()
     }
 
-    "migration 4 repairs retained vote claims without changing committed or foreign rows" {
+    "repository startup repairs scoped v4 claims without changing committed or foreign rows" {
         val sqlRuntime = requireNotNull(runtime)
-        val retained = OneTimeUseIdentity(UUID.randomUUID(), OneTimeUseFingerprint.sha256Fields("retained"))
-        val committed = OneTimeUseIdentity(UUID.randomUUID(), OneTimeUseFingerprint.sha256Fields("committed"))
-        val foreign = OneTimeUseIdentity(UUID.randomUUID(), OneTimeUseFingerprint.sha256Fields("foreign"))
-        val claimantId = UUID.randomUUID()
-
-        sqlRuntime.executor.write { connection ->
-            connection.insertOneTimeUse("vote_reward", retained, claimantId, "spawn", "CLAIMED")
-            connection.insertOneTimeUse("vote_reward", committed, claimantId, "survival", "COMMITTED")
-            connection.insertOneTimeUse("another_purpose", foreign, claimantId, "parkour", "CLAIMED")
-            connection.createStatement().use { statement ->
-                statement.executeUpdate(VoteMigrations.NETWORK_WIDE_REWARD_CLAIMS.statements.single())
-            }
-        }.join() shouldBe 1
-
         val stored = sqlRuntime.executor.read { connection ->
             connection.prepareStatement(
                 "SELECT `use_id`, `status`, `claim_scope` FROM `arc_one_time_uses` WHERE `use_id` IN (?, ?, ?)",

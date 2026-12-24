@@ -21,6 +21,12 @@ The HTTP listener binds to loopback by default and is disabled in the bundled co
 
 Paper reconciles pending rewards for online players every five seconds by default, so a player does not need to reconnect after voting. The interval, per-player batch bound, standard Vault amount, and RedisEconomy currency/amount are configured under `reward`; the bundled plugin remains reward-disabled until an operator enables its production profile.
 
+## Upgrading from schema 4
+
+Stop the old Paper reward workers on all backends before starting the first 0.4.22 worker. Older workers can still create backend-scoped claims after the one-time repair runs. ProxyARC can continue accepting votes with its v4 schema plan.
+
+Schema 5 clears only the backend scope of retained `CLAIMED` vote rewards. On the next delivery attempt the worker quarantines an uncertain claim in `RECOVERY` for operator review without repeating the deposit. Committed payments and other plugins' claims are preserved. After activation verify that no `vote_reward` row in `arc_one_time_uses` remains `CLAIMED` with a non-null `claim_scope`.
+
 ## Hot reload
 
 Run `/arcvotes reload` with `arcvotes.admin.reload` after editing `config.yml`, `lang/ru.yml`, `lang/en.yml`, or the plugin-local `.env`. ArcVotes reads and validates an isolated candidate first and publishes the complete generation atomically; an invalid candidate leaves the current settings, callback ingress, and reward delivery active.
@@ -45,4 +51,4 @@ The standalone build resolves the pinned public arc-core release. Add
 `-ParcCoreDir=../arc-core` only when intentionally testing coordinated local
 core changes.
 
-The packaged plugin is `build/libs/ArcVotes-0.4.5.jar`. MySQL integration tests run in CI, not in the local lane.
+The packaged plugin is `build/libs/ArcVotes-0.4.22.jar`. MySQL integration tests run in CI.

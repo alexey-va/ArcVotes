@@ -42,6 +42,7 @@ import ru.ruscrafting.votes.reload.VoteRewardRuntimeFactory
 import ru.ruscrafting.votes.reward.VoteRewardService
 import ru.ruscrafting.votes.reward.VaultRedisEconomyRewardDepositor
 import ru.ruscrafting.votes.storage.MySqlVoteRepository
+import ru.ruscrafting.votes.storage.VoteMigrations
 import ru.ruscrafting.votes.status.VoteDailyStatusService
 import ru.ruscrafting.votes.text.VoteLocale
 import java.nio.file.Files
@@ -312,7 +313,7 @@ open class ArcVotesPlugin : JavaPlugin() {
             val redisEconomy = !settings.reward.enabled || current.redisEconomyReady
             RuntimeHealthContribution(
                 state = if (mysql && http && vault && redisEconomy) RuntimeHealthState.UP else RuntimeHealthState.DOWN,
-                schemas = mapOf("votes" to 4),
+                schemas = mapOf("votes" to VoteMigrations.ALL.last().version),
                 dependencies = mapOf(
                     "mysql" to mysql,
                     "callback_http" to http,

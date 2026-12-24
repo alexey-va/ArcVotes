@@ -20,7 +20,6 @@ import ru.arc.onetime.OneTimeUseClaimResult
 import ru.arc.onetime.OneTimeUseCommitResult
 import ru.arc.onetime.OneTimeUseLedger
 import ru.arc.onetime.OneTimeUseReleaseResult
-import ru.arc.onetime.OneTimeUseScope
 import ru.ruscrafting.votes.config.ArcVotesSettings
 import ru.ruscrafting.votes.config.MonitoringSource
 import ru.ruscrafting.votes.config.RewardComponentSettings
@@ -413,7 +412,7 @@ class VoteRewardServiceTest : FreeSpec({
         repository.granted shouldContainExactly listOf(event.id)
     }
 
-    "a claim recovered after restart on the same backend is quarantined instead of repeated" {
+    "a network claim retained after a restart or server transfer is quarantined instead of repeated" {
         val scheduler = TestTaskScheduler()
         val player = player("Steve")
         val server = mockk<Server>()
@@ -424,7 +423,7 @@ class VoteRewardServiceTest : FreeSpec({
         val ledger = object : OneTimeUseLedger {
             override fun claim(request: OneTimeUseClaimRequest): CompletableFuture<OneTimeUseClaimResult> {
                 requests += request
-                val result = if (request.scope == OneTimeUseScope.parse("spawn")) {
+                val result = if (request.scope == null) {
                     OneTimeUseClaimResult.Acquired(OneTimeUseClaim.acquired(request, newlyCreated = false))
                 } else {
                     OneTimeUseClaimResult.Busy
@@ -448,7 +447,7 @@ class VoteRewardServiceTest : FreeSpec({
         service.deliverPending(player)
         repeat(12) { scheduler.tick() }
 
-        requests.single().scope shouldBe OneTimeUseScope.parse("spawn")
+        requests.single().scope shouldBe null
         repository.recoveries shouldContainExactly listOf(Triple(event.id, player.uniqueId, "claim_recovered"))
         repository.granted shouldBe emptyList()
     }

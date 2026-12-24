@@ -20,7 +20,6 @@ import ru.arc.onetime.OneTimeUseClaimResult
 import ru.arc.onetime.OneTimeUseCommitResult
 import ru.arc.onetime.OneTimeUseLedger
 import ru.arc.onetime.OneTimeUseReleaseResult
-import ru.arc.onetime.OneTimeUseScope
 import ru.arc.paper.api.ArcTelemetryProvider
 import ru.ruscrafting.votes.domain.RewardState
 import ru.ruscrafting.votes.domain.VoteEvent
@@ -61,7 +60,6 @@ class VoteRewardService(
     private val started = AtomicBoolean(false)
     private val nextPollAtNanos = AtomicLong(0L)
     private var nextPlayerOffset = 0
-    private val scope = OneTimeUseScope.parse(live().settings.serverId)
     private val debug = StructuredDebugLine("ARCVOTES_REWARD")
 
     internal val delivering: Int get() = activePlayers.size
@@ -221,11 +219,11 @@ class VoteRewardService(
         }
         val component = components[componentIndex]
         val identity = event.oneTimeUseIdentity(component)
+        // All Paper nodes share the vote ledger. Match the network-wide claims retained by migration 4.
         val request = OneTimeUseClaimRequest(
             identity = identity,
             claimId = identity.useId,
             claimantId = player.uniqueId,
-            scope = scope,
         )
         ledger.claim(request).whenCompletePaper(player.uniqueId) { result, failure ->
             if (failure != null) {

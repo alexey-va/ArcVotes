@@ -74,5 +74,10 @@ object VoteMigrations {
         MySqlOneTimeUseLedger.createTableMigration(version = 2),
         REWARD_COMPONENTS,
         NETWORK_WIDE_REWARD_CLAIMS,
+        // Earlier Paper workers kept writing backend scopes after v4 had already been recorded.
+        NETWORK_WIDE_REWARD_CLAIMS.copy(
+            version = 5,
+            description = "repair scoped vote reward claims created after migration 4",
+        ),
     )
 }
